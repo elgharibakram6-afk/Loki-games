@@ -1,0 +1,175 @@
+Js
+const fs = require('fs');
+const archiver = require('archiver');
+const path = require('path');
+
+const carpeta = path.join(__dirname, 'akra-games');
+
+// Crear carpeta si no existe
+if (!fs.existsSync(carpeta)){
+    fs.mkdirSync(carpeta);
+}
+
+// Archivos a crear
+const archivos = {
+  "index.html": `<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Akra Games</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#3498db">
+<style>
+body{margin:0;background:#0b0f19;color:#fff;font-family:Arial}
+header{background:linear-gradient(90deg,#1b1f3b,#0f3460);padding:20px;text-align:center;font-size:28px;display:none;}
+#loginScreen{text-align:center;padding:50px;}
+#adminBtn{position:fixed;top:15px;right:15px;background:crimson;color:#fff;border:0;padding:10px 14px;border-radius:6px;cursor:pointer;display:none;}
+#status{text-align:center;margin:10px;display:none;}
+.container{padding:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:18px;display:none}
+.game{background:#11162a;border-radius:12px;padding:10px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;transition:.3s;}
+.game img{width:150px;height:150px;object-fit:cover;border-radius:8px;margin-bottom:8px;}
+.game:hover{transform:scale(1.05)}
+.basic{border:2px solid #2ecc71}
+.medium{border:2px solid #f1c40f}
+.premium{border:2px solid #9b59b6}
+.locked{opacity:.45}
+button{margin-top:6px;padding:6px 10px;border:0;border-radius:6px;cursor:pointer}
+button.play{background:#3498db;color:#fff}
+button.buy{background:#e67e22;color:#fff}
+button.admin{background:#9b59b6;color:#fff;width:100%;margin:3px 0;cursor:pointer;transition:.2s}
+button.admin:hover{background:#8e44ad;}
+#adminPanel{display:none;position:fixed;top:70px;right:15px;width:300px;background:#1b1f3b;padding:15px;border-radius:12px;overflow-y:auto;max-height:90vh;}
+#adminPanel h4{margin:10px 0 5px;font-size:16px;color:#f1c40f;}
+#adminPanel input{padding:5px;border-radius:5px;border:none;margin-bottom:5px;width:100%;}
+#chatAdmin{max-height:200px; overflow-y:auto; background:#1b1f3b; padding:5px; margin-bottom:5px;}
+</style>
+</head>
+<body>
+<div id="loginScreen">
+<h2>🎮 Bienvenido a Akra Games</h2>
+<input type="text" id="usernameInput" placeholder="Ingresa tu nombre de usuario" />
+<button onclick="entrar()">Entrar</button>
+</div>
+<header>🎮 Akra Games</header>
+<button id="adminBtn">Admin</button>
+<div id="status"></div>
+<div class="container" id="games"></div>
+<div id="adminPanel">
+<h3>Panel Admin PRO</h3>
+<h4>Usuarios</h4>
+<button class="admin" onclick="verRankingGlobal()">Ranking Global</button>
+<button class="admin" onclick="verUsuariosLogros()">Ver logros</button>
+<button class="admin" onclick="darMonedas()">Dar monedas</button>
+<button class="admin" onclick="expulsarJugador()">Expulsar jugador</button>
+<button class="admin" onclick="desbloquearTodos()">Desbloquear todos los juegos</button>
+<h4>Premium</h4>
+<button class="admin" onclick="activarPremium()">Activar Premium</button>
+<button class="admin" onclick="desactivarPremium()">Desactivar Premium</button>
+<h4>Juegos</h4>
+<button class="admin" onclick="resetear()">Resetear todo</button>
+<button class="admin" onclick="cargarJuegos()">Cargar más juegos</button>
+<input type="text" id="buscarJuego" placeholder="Buscar juego..." onkeyup="filtrarJuegos()" />
+<h4>Chat</h4>
+<div id="chatAdmin"></div>
+<input type="text" id="chatAdminInput" placeholder="Enviar mensaje..." onkeydown="if(event.key==='Enter'){enviarChatAdmin()}">
+</div>
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script src="main.js"></script>
+</body>
+</html>`,
+
+  "main.js": `// main.js completo (pegar aquí el código que ya te di antes)`,
+
+  "server.js": `const express = require("express");
+const app = express();
+const http = require("http").createServer(app);
+const io = require("socket.io")(http);
+const cors = require("cors");
+app.use(cors());
+app.use(express.json());
+app.use(express.static("public"));
+const ADMIN_PASS = "akraM2011";
+let usuariosPremium = {};
+let globalRanking = {};
+let expulsados = {};
+let chatMessages = [];
+app.post("/admin/login",(req,res)=>{
+  const pass = req.body.pass;
+  if(pass === ADMIN_PASS) res.json({ok:true});
+  else res.status(401).json({ok:false});
+});
+app.post("/admin/desbloquear",(req,res)=>{
+  const { user } = req.body;
+  if(!user) return res.status(400).json({ok:false});
+  usuariosPremium[user] = Date.now() + 60*24*60*60*1000;
+  res.json({ok:true});
+});
+app.post("/admin/expulsar",(req,res)=>{
+  const { user } = req.body;
+  expulsados[user] = true;
+  for(let [id,s] of io.sockets.sockets){
+    if(s.userId === user){ s.emit("expulsado","Has sido expulsado por el admin"); s.disconnect(); }
+  }
+  res.json({ok:true});
+});
+app.post("/ranking/update",(req,res)=>{
+  const { user,juegos,horas } = req.body;
+  globalRanking[user] = { juegos, horas };
+  res.json({ok:true});
+});
+app.get("/ranking",(req,res)=>{
+  const ranking = Object.entries(globalRanking)
+    .sort((a,b)=>b[1].juegos-a[1].juegos || b[1].horas-a[1].horas)
+    .map(([user,data])=>({ user, ...data }));
+  res.json(ranking);
+});
+io.on("connection", socket=>{
+  socket.on("setUser", userId=>{
+    socket.userId = userId;
+    if(expulsados[userId]){
+      socket.emit("expulsado","Has sido expulsado por el admin");
+      socket.disconnect();
+    }
+  });
+  socket.on("chat", msg => { chatMessages.push(msg); io.emit("chat", msg); });
+  socket.on("playerMove", data => { socket.broadcast.emit("playerMove", data); });
+});
+http.listen(process.env.PORT || 3000,()=>console.log("Servidor activo"));`,
+
+  "package.json": `{
+  "name": "akra-games",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "^4.18.2", "socket.io": "^4.7.2", "cors": "^2.8.5" }
+}`,
+
+  "manifest.json": `{
+  "name": "Akra Games",
+  "short_name": "AkraGames",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0f19",
+  "theme_color": "#3498db",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}`,
+
+  "sw.js": `self.addEventListener('install', e => { console.log('Service Worker instalado'); });
+self.addEventListener('fetch', e => { e.respondWith(fetch(e.request)); });`
+};
+
+// Crear todos los archivos
+for (let nombre in archivos){
+    fs.writeFileSync(path.join(carpeta,nombre), archivos[nombre]);
+}
+
+// Crear ZIP
+const output = fs.createWriteStream(path.join(__dirname,'akra-games.zip'));
+const archive = archiver('zip', { zlib: { level: 9 }});
+archive.pipe(output);
+archive.directory(carpeta+'/', false);
+archive.finalize();
